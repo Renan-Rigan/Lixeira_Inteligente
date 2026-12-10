@@ -1,4 +1,4 @@
-"""Calibração dos servos (seção 6.4). Rode no Raspberry Pi com o mecanismo montado.
+"""Calibração dos servos (seção 6.4). Rode no Raspberry Pi 3 com o mecanismo montado.
 
   python scripts/servo_test.py --config config.pi.yaml
 

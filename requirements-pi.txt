@@ -1,9 +1,8 @@
-# Raspberry Pi (Raspberry Pi OS 64-bit, Bookworm ou mais novo).
-# picamera2 e gpiozero já vêm no sistema: crie o venv com acesso a eles:
+# Raspberry Pi 3 Model B+ (Raspberry Pi OS 64-bit, Bookworm ou mais novo).
+# Instale antes, pelo apt, o que já vem compilado para o Pi:
+#   sudo apt install -y python3-opencv python3-yaml python3-pil python3-picamera2 python3-gpiozero python3-lgpio
+# Depois crie o venv com acesso a esses pacotes e instale só o ncnn:
 #   python3 -m venv --system-site-packages .venv && source .venv/bin/activate
 #   pip install -r requirements-pi.txt
-ultralytics>=8.3     # roda o modelo .pt/NCNN; o export NCNN instala o pacote ncnn se faltar
+# Sem ultralytics/PyTorch: o modelo NCNN roda direto pelo pacote ncnn.
 ncnn
-opencv-python-headless>=4.8
-numpy
-pyyaml

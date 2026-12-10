@@ -35,9 +35,10 @@ class MockServo:
 
 
 class GpioServo:
-    """Servo real via gpiozero. No Pi 5 use pin_factory 'lgpio'; no Pi 4,
-    'pigpio' (com o daemon pigpiod rodando) gera PWM por hardware e tira o tremor.
-    Se tremer muito ou precisar de mais servos, considere uma placa PCA9685."""
+    """Servo real via gpiozero no Raspberry Pi 3 (pin_factory 'lgpio', o padrão do
+    Raspberry Pi OS Bookworm). O lgpio gera o PWM por software, o que pode fazer o
+    servo tremer um pouco. Se 'pigpio' estiver instalado (daemon pigpiod rodando),
+    ele gera PWM com tempo de hardware e tira o tremor; outra saída é uma placa PCA9685."""
 
     def __init__(self, pin: int, min_angle: float, max_angle: float,
                  min_pulse_ms: float, max_pulse_ms: float, pin_factory: str | None = None):

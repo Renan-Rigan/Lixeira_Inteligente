@@ -1,4 +1,4 @@
-"""Verificação de qualidade das imagens de treino, tendo a câmera do Raspberry Pi
+"""Verificação de qualidade das imagens de treino, tendo a câmera do Raspberry Pi 3
 como referência.
 
 O que o modelo realmente vê no Pi NÃO é a foto de 12 MP do sensor: o sistema

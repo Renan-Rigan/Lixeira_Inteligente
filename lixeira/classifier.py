@@ -1,9 +1,13 @@
 """Classificação do resíduo com YOLO (modo classify, da Ultralytics).
 
 Por que classificação e não detecção? A lixeira recebe UM objeto por vez numa área
-de captura controlada. Classificar a imagem inteira é mais rápido no Raspberry Pi,
+de captura controlada. Classificar a imagem inteira é mais rápido no Raspberry Pi 3,
 mais preciso e o dataset é só "uma pasta por classe" — sem desenhar caixas.
 Se no futuro houver vários objetos ao mesmo tempo, troque por um modelo detect.
+
+No PC/Colab o modelo .pt roda pela Ultralytics (PyTorch). No Pi 3 o modelo
+exportado para NCNN (pasta *_ncnn_model) roda direto pelo pacote ncnn, sem
+PyTorch: ele é pesado demais para o 1 GB de RAM da placa.
 """
 from __future__ import annotations
 
@@ -28,7 +32,7 @@ class Classifier(Protocol):
 
 
 class YoloClassifier:
-    """Wrapper do ultralytics.YOLO. Aceita .pt, .onnx ou pasta *_ncnn_model."""
+    """Wrapper do ultralytics.YOLO para o modelo .pt (PC/Colab)."""
 
     def __init__(self, weights: str, imgsz: int = 224, device: str = "cpu", **_ignored):
         from ultralytics import YOLO  # import tardio: os testes rodam sem ultralytics
@@ -41,6 +45,60 @@ class YoloClassifier:
     def predict_probs(self, image: np.ndarray) -> np.ndarray:
         r = self.model.predict(image, imgsz=self.imgsz, device=self.device, verbose=False)[0]
         return r.probs.data.cpu().numpy().astype(np.float32)
+
+
+class NcnnClassifier:
+    """Modelo exportado com scripts/export.py (pasta *_ncnn_model), rodando só com
+    ncnn + Pillow. Repete o pré-processamento da Ultralytics: lado menor em imgsz,
+    corte central imgsz x imgsz, RGB em [0, 1]. A saída do modelo já é softmax."""
+
+    def __init__(self, weights: str, imgsz: int = 224, threads: int = 4, **_ignored):
+        import ncnn  # import tardio: os testes rodam sem ncnn
+        import yaml
+        from pathlib import Path
+
+        folder = Path(weights)
+        meta = yaml.safe_load((folder / "metadata.yaml").read_text(encoding="utf-8"))
+        names = meta["names"]
+        self.names = [names[i] for i in sorted(names)]
+        self.imgsz = imgsz
+        self.net = ncnn.Net()
+        self.net.opt.num_threads = threads  # o Pi 3 tem 4 núcleos
+        self.net.load_param(str(folder / "model.ncnn.param"))
+        self.net.load_model(str(folder / "model.ncnn.bin"))
+
+    def predict_probs(self, image: np.ndarray) -> np.ndarray:
+        import ncnn
+
+        x = preprocess(image, self.imgsz)
+        with self.net.create_extractor() as ex:
+            ex.input("in0", ncnn.Mat(x).clone())
+            _, out = ex.extract("out0")
+        return np.array(out, dtype=np.float32).reshape(-1)
+
+
+def preprocess(image: np.ndarray, imgsz: int) -> np.ndarray:
+    """BGR (OpenCV) -> array 3 x imgsz x imgsz, RGB, float32 em [0, 1].
+    Usa o Pillow como a Ultralytics (torchvision), para dar as mesmas probabilidades."""
+    from PIL import Image
+
+    h, w = image.shape[:2]
+    if w <= h:
+        nw, nh = imgsz, int(imgsz * h / w)
+    else:
+        nw, nh = int(imgsz * w / h), imgsz
+    img = Image.fromarray(np.ascontiguousarray(image[..., ::-1]))  # BGR -> RGB
+    img = np.asarray(img.resize((nw, nh), Image.BILINEAR), dtype=np.float32) / 255.0
+    top, left = int(round((nh - imgsz) / 2)), int(round((nw - imgsz) / 2))
+    img = img[top:top + imgsz, left:left + imgsz]
+    return np.ascontiguousarray(img.transpose(2, 0, 1))
+
+
+def load_model(weights: str, imgsz: int = 224, device: str = "cpu"):
+    """Pasta *_ncnn_model -> NcnnClassifier (Pi 3); .pt -> YoloClassifier (PC/Colab)."""
+    if str(weights).rstrip("/\\").endswith("_ncnn_model"):
+        return NcnnClassifier(weights, imgsz)
+    return YoloClassifier(weights, imgsz, device)
 
 
 class FakeClassifier:
@@ -109,7 +167,7 @@ def build_classifier(cfg: dict) -> Classifier:
     if c["backend"] == "fake":
         return FakeClassifier(cfg["classes"])
     if c["backend"] == "yolo":
-        clf = YoloClassifier(**c)
+        clf = load_model(c["weights"], c["imgsz"], c["device"])
         unknown = set(clf.names) - set(cfg["actuators"]["bin_angles"])
         if unknown:
             raise ValueError(f"O modelo tem classes sem compartimento em bin_angles: {unknown}")

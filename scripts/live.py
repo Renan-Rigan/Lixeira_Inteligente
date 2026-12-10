@@ -11,7 +11,7 @@ servos: dá para segurar o celular na mão.
   python scripts/live.py --weights runs/classify/lixeira/weights/best.pt
 
 O stream é reduzido para camera.width x camera.height (640x480): é a mesma
-resolução que o Raspberry Pi entrega, então o celular simula o que o Pi vai ver.
+resolução que o Raspberry Pi 3 entrega, então o celular simula o que o Pi vai ver.
 O quadrado no centro é o que o modelo recebe (o YOLO-cls corta o centro).
 
 Teclas: q sai | espaço pausa | s salva o quadro em data/live/<classe prevista>/

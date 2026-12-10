@@ -1,4 +1,4 @@
-"""Verifica a qualidade das imagens de treino, tendo a câmera do Raspberry Pi como régua.
+"""Verifica a qualidade das imagens de treino, tendo a câmera do Raspberry Pi 3 como régua.
 
   python scripts/check_images.py data/raw
   python scripts/check_images.py data/bancos/realwaste data/bancos/drinking_waste
