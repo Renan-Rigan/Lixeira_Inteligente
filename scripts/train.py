@@ -4,7 +4,8 @@ O YOLO-cls é uma rede neural convolucional (CNN) pré-treinada no ImageNet; aqu
 só as classes mudam: metal, plastico (PET) e resto. Monte o dataset antes com
 scripts/prepare_dataset.py (fotos próprias e/ou banco de imagens).
 
-Rode no PC/notebook com GPU ou no Google Colab — NÃO no Raspberry Pi.
+Rode no PC/notebook com GPU ou no Google Colab (notebooks/treino_colab.ipynb) —
+NÃO no Raspberry Pi 3.
 
   python scripts/train.py                              # yolo11n-cls, 50 épocas
   python scripts/train.py --model yolo11s-cls.pt --epochs 80

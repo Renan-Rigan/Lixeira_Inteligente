@@ -1,13 +1,15 @@
-# Configuração do Raspberry Pi: herda tudo de config.yaml e troca só o hardware.
+# Raspberry Pi 3 Model B+: herda tudo de config.yaml e troca só o hardware.
+# Ainda sem a câmera do Pi? Use config.pi-celular.yaml (celular pelo Wi-Fi).
 extends: config.yaml
 
 camera:
-  backend: picamera2        # câmera CSI. Webcam USB no Pi? use opencv.
+  backend: picamera2        # câmera CSI (Camera Module v2 ou 3). Webcam USB? use opencv.
 
 classifier:
-  # Modelo exportado com: python scripts/export.py --weights models/best.pt --format ncnn
+  # Pasta exportada no PC/Colab com: python scripts/export.py
+  # Roda só com ncnn (sem PyTorch, que não cabe no 1 GB de RAM do Pi 3).
   weights: models/best_ncnn_model
 
 actuators:
   backend: gpiozero
-  pin_factory: lgpio        # Pi 5. No Pi 4 prefira "pigpio" (sudo systemctl start pigpiod)
+  pin_factory: lgpio        # padrão do Raspberry Pi OS Bookworm

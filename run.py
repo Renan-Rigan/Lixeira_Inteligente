@@ -3,7 +3,8 @@
 Exemplos:
   python run.py --show                           # PC com webcam, servos simulados
   python run.py --fake-model --show              # sem modelo treinado ainda
-  python run.py --config config.pi.yaml          # no Raspberry Pi
+  python run.py --config config.pi.yaml          # no Raspberry Pi 3
+  python run.py --config config.pi-celular.yaml  # no Pi 3, com o celular como câmera
   python run.py --show --true-label plastico     # sessão de teste: registra o rótulo
                                                  # verdadeiro para medir acurácia
 Teclas (com --show): q sai, b reaprende o fundo vazio.

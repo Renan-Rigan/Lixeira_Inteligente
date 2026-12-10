@@ -1,7 +1,8 @@
 # Lixeira inteligente — software
 
 Visão computacional (OpenCV + YOLO) e controle dos servos para o protótipo de
-separação automática de resíduos recicláveis. A lixeira identifica o material,
+separação automática de resíduos recicláveis, rodando num **Raspberry Pi 3
+Model B+**. A lixeira identifica o material,
 gira a base até o compartimento certo e solta o resíduo nele, o mais próximo
 possível do tempo real.
 
@@ -13,7 +14,7 @@ possível do tempo real.
 
 ```
 câmera ──► OpenCV: tem objeto parado? ──► YOLO-cls (CNN): qual material? ──► servos: base gira, escotilha abre
-(Pi/celular) (presence.py)                 (classifier.py, 3 frames)          (actuators.py)
+(Pi 3/celular) (presence.py)                 (classifier.py, 3 frames)          (actuators.py)
                                                     │
                                     logs/events.csv + data/inbox/  ──► revisão ──► novo treino
 ```
@@ -43,6 +44,10 @@ câmera ──► OpenCV: tem objeto parado? ──► YOLO-cls (CNN): qual mate
 - **Votação em 3 frames.** As probabilidades de 3 frames são somadas, o que reduz
   erro por reflexo ou borrão.
 - **Escotilha nunca abre girando.** Há uma trava no código (`Sorter._rotate`).
+- **Feito para o Raspberry Pi 3 B+.** O Pi 3 tem só 1 GB de RAM, então ele não
+  roda PyTorch: treino e exportação ficam no PC ou no Google Colab, e no Pi o
+  modelo NCNN roda direto pelo pacote `ncnn` (`NcnnClassifier`), com as mesmas
+  probabilidades que a Ultralytics daria.
 - **Tudo calibrável no `config.yaml`**: ângulos, pinos, limiares e ROI. O código
   não muda quando o protótipo muda.
 
@@ -51,7 +56,7 @@ câmera ──► OpenCV: tem objeto parado? ──► YOLO-cls (CNN): qual mate
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m unittest discover tests -v          # 34 testes, sem câmera/modelo/servo
+python -m unittest discover tests -v          # 37 testes, sem câmera/modelo/servo
 python run.py --fake-model --show             # webcam + classificador falso + servos simulados
 ```
 
@@ -117,14 +122,14 @@ Confira a licença de cada um antes de usar na IC. Baixe cada banco para
 `data/bancos/<nome>/` (a pasta `data/` não vai para o git), mantendo uma
 subpasta por classe, do jeito que eles vêm.
 
-### 2. Verificar a qualidade (régua: câmera do Raspberry Pi)
+### 2. Verificar a qualidade (régua: câmera do Raspberry Pi 3)
 
 ```bash
 python scripts/check_images.py data/bancos/drinking_waste data/bancos/realwaste
 ```
 
-A câmera do Pi tem sensor de 5 a 12 MP (v1: 2592×1944, v2: 3280×2464, Module 3:
-4608×2592), mas **não é isso que o modelo vê**: o sistema captura o stream em
+A câmera do Pi 3 tem sensor de 8 ou 12 MP (Camera Module v2: 3280×2464;
+Module 3: 4608×2592), mas **não é isso que o modelo vê**: o sistema captura o stream em
 640×480 (`camera.width/height`), recorta a ROI e o YOLO reduz para 224×224
 (`classifier.imgsz`). Por isso o `check_images.py` usa o `config.pi.yaml` como
 régua e marca:
@@ -175,10 +180,24 @@ python scripts/live.py --config config.celular.yaml         # aponte o celular p
 O `live.py` classifica cada quadro, mostra a classe e as probabilidades
 (suavizadas entre quadros), avisa se a imagem está borrada ou escura e desenha o
 quadrado central, que é o que o modelo recebe. O stream do celular é reduzido
-para 640×480, a mesma resolução do Pi. Não precisa de fundo fixo nem de suporte.
+para 640×480, a mesma resolução do Pi 3. Não precisa de fundo fixo nem de suporte.
 Aperte `s` para salvar o quadro em `data/live/<classe prevista>/`: revise
 (mova os erros para a pasta certa) e use como teste de verdade:
 `--source data/live`.
+
+### Treino no Google Colab
+
+O notebook [`notebooks/treino_colab.ipynb`](notebooks/treino_colab.ipynb) faz os
+passos 2 a 4 numa GPU grátis e já exporta para o Pi 3:
+
+1. No PC, compacte a pasta `data/bancos/` em `bancos.zip` (uma subpasta por banco).
+2. Abra o notebook no Colab (*Arquivo → Abrir notebook → GitHub*, ou envie o
+   arquivo) e escolha *Ambiente de execução → Alterar o tipo → GPU*.
+3. Rode as células em ordem. Ajuste os `--map` da célula do dataset se os
+   nomes das pastas do seu banco forem outros.
+4. No fim ele baixa `modelo_lixeira.zip`, com `models/best.pt` (para o PC e o
+   `live.py`), `models/best_ncnn_model/` (para o Pi 3) e o relatório de avaliação
+   em `reports/`. Descompacte na raiz do repositório.
 
 ## Por que uma rede neural convolucional (CNN)
 
@@ -193,13 +212,13 @@ Para este caso, a melhor escolha é uma **CNN leve com transfer learning**:
 
 | Opção | Por que (não) |
 |---|---|
-| **YOLO11n-cls** (usado) | CNN pequena (~1,6 M parâmetros), pré-treinada no ImageNet, treina com uma pasta por classe e exporta para NCNN, que é o formato mais rápido no Pi. Dezenas de ms por imagem no Pi 4/5. |
+| **YOLO11n-cls** (usado) | CNN pequena (~1,6 M parâmetros), pré-treinada no ImageNet, treina com uma pasta por classe e exporta para NCNN, que roda no Pi 3 sem PyTorch. Meça a latência no Pi 3 com `evaluate.py`. |
 | MobileNetV3 / EfficientNet-Lite | CNNs leves equivalentes; dariam resultado parecido, mas exigem escrever o treino e a exportação à mão. |
 | CNN treinada do zero | Precisaria de muito mais imagens; o transfer learning aproveita o que a rede já sabe de milhões de fotos. |
-| Vision Transformer (ViT) | Não é convolucional; precisa de mais dados e é pesado demais para o Pi. |
+| Vision Transformer (ViT) | Não é convolucional; precisa de mais dados e é pesado demais para o Pi 3. |
 | YOLO *detect* (caixas) | Também é CNN, mas exige desenhar caixas no dataset; só vale se houver vários objetos ao mesmo tempo. |
 
-Se precisar de mais acurácia e o Pi aguentar a latência, teste
+Se precisar de mais acurácia e o Pi 3 aguentar a latência, teste
 `--model yolo11s-cls.pt` no `train.py` (mesma CNN, maior).
 
 ## Ciclo de trabalho (o que você vai repetir ao longo da IC)
@@ -213,12 +232,13 @@ Se precisar de mais acurácia e o Pi aguentar a latência, teste
    `python scripts/prepare_dataset.py --source data/raw` (exemplos com banco de
    imagens no `--help` e na seção acima).
 3. **Treinar** (PC com GPU ou Google Colab): `python scripts/train.py`. Sem GPU
-   no PC, o treino funciona, mas é lento: leve `data/dataset/` para o Colab e
-   traga de volta o `models/best.pt`.
+   no PC, o treino funciona, mas é lento: use o
+   [notebook do Colab](#treino-no-google-colab).
 4. **Avaliar** no teste: `python scripts/evaluate.py`. O relatório em `reports/`
    traz a matriz de confusão, o IC 95%, os erros mais confiantes e a tabela de
    limiares para você escolher `conf_threshold`.
-5. **Exportar** para o Pi: `python scripts/export.py` (gera NCNN).
+5. **Exportar** para o Pi 3, no PC ou no Colab: `python scripts/export.py`
+   (gera `models/best_ncnn_model/`).
 6. **Usar e coletar**: cada descarte salva a imagem em `data/inbox/<previsto>/`.
    Revise as pastas, mova o que estiver errado para a pasta certa e treine de
    novo com `--source data/raw --source data/inbox`.
@@ -236,21 +256,61 @@ Se precisar de mais acurácia e o Pi aguentar a latência, teste
 - Comece por volta de **30+ objetos diferentes por classe** e cresça a partir dos
   erros que o `evaluate.py` lista.
 
-## No Raspberry Pi
+## No Raspberry Pi 3 Model B+
+
+O projeto é feito para o **Raspberry Pi 3 Model B+** com o **Raspberry Pi OS
+64-bit (Bookworm)**. O Pi 3 só **roda** o modelo: o treino e a exportação ficam
+no PC ou no Colab. Como o PyTorch não cabe no 1 GB de RAM do Pi 3, ele não é
+instalado: o modelo NCNN roda direto pelo pacote `ncnn`.
+
+### Instalação
 
 ```bash
+sudo apt install -y python3-opencv python3-yaml python3-pil python3-picamera2 python3-gpiozero python3-lgpio
 python3 -m venv --system-site-packages .venv && source .venv/bin/activate
 pip install -r requirements-pi.txt
-# copie models/best_ncnn_model/ do PC para cá
+```
+
+Copie do PC para o Pi 3 a pasta `models/best_ncnn_model/` e, para medir a
+latência, `data/dataset/test/` (por exemplo, com `scp -r` ou um pendrive).
+
+### Antes de a câmera do Pi chegar: celular como câmera
+
+`config.pi-celular.yaml` usa o modelo NCNN e os servos reais do Pi 3, e o
+celular pelo Wi-Fi no lugar da câmera. Coloque nele o IP do app (veja
+[celular como câmera](#pc-sem-webcam-celular-como-câmera)) e prenda o celular
+fixo sobre a plataforma.
+
+```bash
+python scripts/servo_test.py --config config.pi.yaml           # ângulos de cada compartimento (não usa câmera)
+python scripts/evaluate.py --config config.pi.yaml             # latência real no Pi 3 (não usa câmera)
+python scripts/calibrate_roi.py --config config.pi-celular.yaml
+python run.py --config config.pi-celular.yaml                  # sistema completo no Pi 3
+```
+
+### Com a câmera do Pi
+
+Uma **Camera Module v2 ou 3** no conector CSI usa o `config.pi.yaml`
+(Picamera2). Uma **webcam USB** também serve: troque `camera.backend` para
+`opencv` no `config.pi.yaml`.
+
+```bash
 python scripts/calibrate_roi.py --config config.pi.yaml   # cole o roi no config.yaml
-python scripts/servo_test.py --config config.pi.yaml      # ache os ângulos de cada compartimento
-python scripts/evaluate.py --config config.pi.yaml        # latência real no Pi
+python scripts/collect.py --config config.pi.yaml         # fotos próprias para retreinar
 python run.py --config config.pi.yaml
 ```
 
-`config.pi.yaml` herda de `config.yaml` e troca só câmera (Picamera2), modelo
-(NCNN) e servos (gpiozero). **Alimente os servos por uma fonte própria** (5 V) com
-GND comum ao Pi. Puxar a corrente dos servos pelo Pi causa reinicializações.
+### Ligações
+
+- `config.pi.yaml` herda de `config.yaml` e troca só câmera (Picamera2), modelo
+  (NCNN) e servos (gpiozero com `lgpio`, o padrão do Bookworm).
+- Servos nos pinos **GPIO 18** (base) e **GPIO 13** (escotilha), mudáveis em
+  `actuators` no `config.yaml`.
+- **Alimente os servos por uma fonte própria** (5 V) com GND comum ao Pi 3.
+  Puxar a corrente dos servos pelo Pi causa reinicializações. Use no Pi 3 a
+  fonte oficial de 5 V / 2,5 A.
+- O `lgpio` gera o PWM por software e o servo pode tremer um pouco. Se
+  atrapalhar, uma placa **PCA9685** resolve.
 
 ## Testes experimentais (seção 5.5)
 
@@ -266,6 +326,7 @@ mecânica e a câmera não vê. Anote à parte ou use `scripts/servo_test.py`
 
 Antes de ter o protótipo, dá para fazer as mesmas sessões no PC com o celular e
 servos simulados: `python run.py --config config.celular.yaml --show --true-label plastico`.
+No Pi 3 sem a câmera dele, use `--config config.pi-celular.yaml`.
 
 ### Tempo de resposta
 
@@ -281,21 +342,23 @@ reduza esses tempos no `config.yaml` até o limite que o protótipo aguentar.
 
 | Seção do projeto | Arquivo |
 |---|---|
-| 5.1 Captura de imagens | `lixeira/camera.py`, `scripts/collect.py`, `scripts/calibrate_roi.py`, `config.celular.yaml` |
-| Qualidade das imagens (régua: câmera do Pi) | `lixeira/quality.py`, `scripts/check_images.py` |
-| 5.2 Modelo (CNN, transfer learning, aumento de dados) | `lixeira/dataset.py`, `scripts/prepare_dataset.py`, `scripts/train.py` |
+| 5.1 Captura de imagens | `lixeira/camera.py`, `scripts/collect.py`, `scripts/calibrate_roi.py`, `config.celular.yaml`, `config.pi-celular.yaml` |
+| Qualidade das imagens (régua: câmera do Pi 3) | `lixeira/quality.py`, `scripts/check_images.py` |
+| 5.2 Modelo (CNN, transfer learning, aumento de dados) | `lixeira/dataset.py`, `scripts/prepare_dataset.py`, `scripts/train.py`, `notebooks/treino_colab.ipynb` |
 | Identificação ao vivo pelo celular | `scripts/live.py` |
 | 5.3 Mecanismo (base + escotilha) | `lixeira/actuators.py`, `scripts/servo_test.py` |
 | 5.4 Integração (detecção → decisão → ação) | `lixeira/pipeline.py`, `run.py` |
 | 5.5 Testes e validação | `scripts/evaluate.py`, `scripts/analyze_events.py`, `logs/events.csv` |
-| 6.2 Otimização para o Pi (quantização) | `scripts/export.py` (`--int8`) |
+| 6.2 Otimização para o Pi 3 (NCNN sem PyTorch, FP16) | `scripts/export.py` (`--half`), `lixeira/classifier.py` (`NcnnClassifier`) |
 
 ## Estrutura
 
 ```
 config.yaml                    parâmetros (PC com webcam, servos simulados)
 config.celular.yaml            PC sem webcam: celular como câmera pelo Wi-Fi
-config.pi.yaml                 Raspberry Pi (Picamera2, NCNN, servos reais)
+config.pi.yaml                 Raspberry Pi 3 (Picamera2, NCNN, servos reais)
+config.pi-celular.yaml         Raspberry Pi 3 com o celular no lugar da câmera
+notebooks/treino_colab.ipynb   treino, avaliação e exportação no Google Colab
 run.py                         programa principal
 lixeira/                       câmera, presença, classificador, servos, pipeline, log, métricas, dataset, qualidade
 scripts/                       coleta, qualidade, dataset, treino, ao vivo, avaliação, exportação, calibração
@@ -326,7 +389,7 @@ main  ← versão estável: só recebe PR vindo da dev
    ```
 3. **Abrir PR `feature/minha-mudanca` → `dev`** no GitHub. O CI roda os testes
    automaticamente; com tudo verde, faça o merge e apague a branch.
-4. **Testar a `dev`** (no PC e, quando fizer sentido, no Raspberry Pi).
+4. **Testar a `dev`** (no PC e, quando fizer sentido, no Raspberry Pi 3).
 5. **Abrir PR `dev` → `main`** quando a `dev` estiver estável. A `main` é a versão
    que vai para o protótipo e para os resultados da IC.
 

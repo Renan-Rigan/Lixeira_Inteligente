@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import cv2
@@ -14,7 +15,8 @@ sys.path.insert(0, str(ROOT))
 
 from lixeira.actuators import MockServo, Sorter  # noqa: E402
 from lixeira.camera import NetworkCamera, open_camera  # noqa: E402
-from lixeira.classifier import FakeClassifier, ProbSmoother, decide, from_probs  # noqa: E402
+from lixeira.classifier import (FakeClassifier, NcnnClassifier, ProbSmoother, decide,  # noqa: E402
+                                from_probs, load_model, preprocess)
 from lixeira.config import load_config  # noqa: E402
 from lixeira.dataset import (cap_per_class, materialize, resolve_label, scan_source,  # noqa: E402
                              split_items)
@@ -197,6 +199,23 @@ class TestClassifierVoting(unittest.TestCase):
         out = sm.update([0.0, 1.0, 0.0])  # um frame com reflexo
         self.assertEqual(int(np.argmax(out)), 0)
 
+    def test_preprocess_like_ultralytics(self):
+        # frame 640x480 do Pi 3: lado menor vira 224, corte central, RGB em [0, 1]
+        img = np.zeros((480, 640, 3), np.uint8)
+        img[:, :, 0] = 255                       # azul puro em BGR
+        img[:, :20] = 0                          # faixa na borda: sai no corte central
+        x = preprocess(img, 224)
+        self.assertEqual(x.shape, (3, 224, 224))
+        self.assertEqual(x.dtype, np.float32)
+        self.assertAlmostEqual(float(x[2].mean()), 1.0, places=3)  # canal B (RGB[2])
+        self.assertAlmostEqual(float(x[0].max()), 0.0, places=3)   # sem vermelho
+
+    def test_load_model_picks_ncnn_folder(self):
+        with mock.patch.object(NcnnClassifier, "__init__", return_value=None) as init:
+            clf = load_model("models/best_ncnn_model/", 224)
+        self.assertIsInstance(clf, NcnnClassifier)
+        init.assert_called_once()
+
 
 class TestNetworkCamera(unittest.TestCase):
     """O celular é simulado por um arquivo de vídeo: o cv2.VideoCapture abre
@@ -237,6 +256,14 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(cfg["camera"]["backend"], "picamera2")
         self.assertEqual(cfg["actuators"]["backend"], "gpiozero")
         self.assertEqual(cfg["presence"]["stable_frames"], 8)  # herdado
+        self.assertEqual(cfg["classifier"]["weights"], "models/best_ncnn_model")
+
+    def test_pi_celular_config(self):
+        cfg = load_config(ROOT / "config.pi-celular.yaml")
+        self.assertEqual(cfg["camera"]["backend"], "opencv")
+        self.assertTrue(cfg["camera"]["url"].startswith("http://"))
+        self.assertEqual(cfg["actuators"]["backend"], "gpiozero")   # herdado do Pi 3
+        self.assertEqual(cfg["classifier"]["weights"], "models/best_ncnn_model")
 
     def test_classes_and_reject(self):
         cfg = load_config(ROOT / "config.yaml")

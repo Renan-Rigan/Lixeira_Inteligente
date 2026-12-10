@@ -1,5 +1,5 @@
 """Captura de imagens: webcam via OpenCV, celular via Wi-Fi ou câmera CSI do
-Raspberry Pi via Picamera2.
+Raspberry Pi 3 via Picamera2.
 
 Todas as fontes devolvem frames BGR (padrão do OpenCV) já recortados na ROI.
 """
@@ -105,7 +105,7 @@ class NetworkCamera:
 
 
 class PiCamera:
-    """Câmera CSI no Raspberry Pi OS (Bookworm+). O cv2.VideoCapture não acessa
+    """Câmera CSI do Raspberry Pi 3 (Raspberry Pi OS Bookworm+). O cv2.VideoCapture não acessa
     a pilha libcamera, por isso usamos Picamera2 (vem instalado no Raspberry Pi OS)."""
 
     def __init__(self, width=640, height=480, warmup_frames=15, roi=None):
