@@ -3,14 +3,19 @@
 
 # Classes do modelo. A ordem não importa (o modelo YOLO guarda os nomes),
 # mas os nomes precisam bater com as pastas do dataset e com bin_angles abaixo.
-classes: [metal, papel, plastico]
+#   metal     latas de bebida/alimento
+#   plastico  garrafas PET
+#   resto     tudo o que não é metal nem PET (na prática, orgânicos)
+classes: [metal, plastico, resto]
 
 # Para onde vai um resíduo que o modelo não reconheceu com confiança.
-reject_label: indefinido
+# É o próprio "resto": na dúvida, não contamina os recicláveis.
+reject_label: resto
 
 camera:
-  backend: opencv          # opencv (webcam USB / notebook) | picamera2 (câmera CSI do Pi)
+  backend: opencv          # opencv (webcam USB / notebook / celular) | picamera2 (câmera CSI do Pi 3)
   index: 0                 # índice da webcam (backend opencv)
+  url: null                # celular pelo Wi-Fi no lugar da webcam (veja config.celular.yaml)
   width: 640
   height: 480
   warmup_frames: 15        # frames descartados no início (auto-exposição estabilizar)
@@ -31,15 +36,15 @@ presence:
 
 classifier:
   backend: yolo            # yolo | fake (teste sem modelo)
-  weights: models/best.pt  # .pt no PC; pasta *_ncnn_model ou .onnx no Raspberry Pi
+  weights: models/best.pt  # .pt no PC; pasta *_ncnn_model no Raspberry Pi 3
   imgsz: 224
   device: cpu
   conf_threshold: 0.70     # abaixo disso -> reject_label
   votes: 3                 # nº de frames classificados e com probabilidades somadas
 
 actuators:
-  backend: mock            # mock (só imprime) | gpiozero (Raspberry Pi)
-  pin_factory: null        # null = padrão do gpiozero; "lgpio" no Pi 5, "pigpio" reduz tremor no Pi 4
+  backend: mock            # mock (só imprime) | gpiozero (Raspberry Pi 3)
+  pin_factory: null        # null = padrão do gpiozero; no Pi 3 é "lgpio" (veja config.pi.yaml)
   rotation:
     pin: 18
     min_angle: 0
@@ -62,9 +67,19 @@ actuators:
   # Ângulo da base para cada compartimento (calibre com scripts/servo_test.py).
   bin_angles:
     metal: 0
-    papel: 60
-    plastico: 120
-    indefinido: 180
+    plastico: 60
+    resto: 120
+
+quality:
+  # Verificação das imagens de treino (scripts/check_images.py). A referência é
+  # o que o modelo vê no Raspberry Pi 3: frame camera.width x camera.height,
+  # recortado na ROI e reduzido para classifier.imgsz.
+  min_side: null           # lado menor mínimo em px; null = classifier.imgsz
+  blur_threshold: 40       # nitidez (Laplaciano nos blocos mais nítidos, escala do Pi); abaixo = borrada
+  dark_threshold: 40       # brilho médio (0-255) abaixo disso = escura demais
+  bright_threshold: 215    # brilho médio acima disso = clara/estourada demais
+  contrast_threshold: 18   # desvio padrão do cinza abaixo disso = sem contraste (aviso)
+  max_aspect: 2.5          # proporção maior que isso perde o objeto no corte central (aviso)
 
 logging:
   dir: logs                # events.csv com cada descarte (classe, confiança, tempos)

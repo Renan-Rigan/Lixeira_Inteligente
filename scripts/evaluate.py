@@ -1,7 +1,7 @@
 """Avalia o modelo no split de TESTE (objetos que ele nunca viu).
 
   python scripts/evaluate.py --weights models/best.pt
-  python scripts/evaluate.py --weights models/best_ncnn_model     # no Pi: mede latência real
+  python scripts/evaluate.py --weights models/best_ncnn_model     # no Pi 3: mede a latência real
   python scripts/evaluate.py --threshold 0.6                      # testa outro limiar
 
 Gera reports/eval_<data>.md (tabela + matriz de confusão) e .json.
@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lixeira.classifier import YoloClassifier  # noqa: E402
+from lixeira.classifier import load_model  # noqa: E402
 from lixeira.config import load_config  # noqa: E402
 from lixeira.dataset import EXTS  # noqa: E402
 from lixeira.metrics import latency_stats, summarize, to_markdown, wilson_interval  # noqa: E402
@@ -40,7 +40,7 @@ def main(argv=None):
     c = cfg["classifier"]
     weights = args.weights or c["weights"]
     thr = c["conf_threshold"] if args.threshold is None else args.threshold
-    clf = YoloClassifier(weights, c["imgsz"], c["device"])
+    clf = load_model(weights, c["imgsz"], c["device"])
 
     files = [(p, p.parent.name) for p in sorted(Path(args.split).rglob("*")) if p.suffix.lower() in EXTS]
     if not files:
@@ -61,7 +61,10 @@ def main(argv=None):
     def preds_at(t):
         return [clf.names[b] if cf >= t else cfg["reject_label"] for b, cf in zip(best, conf)]
 
-    s = summarize(y_true, preds_at(thr), clf.names, cfg["reject_label"])
+    def rejected_at(t):
+        return [bool(cf < t) for cf in conf]
+
+    s = summarize(y_true, preds_at(thr), clf.names, cfg["reject_label"], rejected_at(thr))
     correct = round(s["accuracy"] * s["n"])
     s["accuracy_ci95"] = wilson_interval(correct, s["n"])
     s["latency"] = latency_stats(lat)
@@ -69,7 +72,7 @@ def main(argv=None):
     s["weights"] = str(weights)
     s["threshold_sweep"] = []
     for t in (0.0, 0.5, 0.6, 0.7, 0.8, 0.9):
-        st = summarize(y_true, preds_at(t), clf.names, cfg["reject_label"])
+        st = summarize(y_true, preds_at(t), clf.names, cfg["reject_label"], rejected_at(t))
         s["threshold_sweep"].append({"threshold": t, "accuracy": st["accuracy"],
                                      "accuracy_accepted": st["accuracy_accepted"],
                                      "reject_rate": st["reject_rate"]})

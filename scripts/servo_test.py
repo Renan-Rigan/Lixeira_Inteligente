@@ -1,11 +1,11 @@
-"""Calibração dos servos (seção 6.4). Rode no Raspberry Pi com o mecanismo montado.
+"""Calibração dos servos (seção 6.4). Rode no Raspberry Pi 3 com o mecanismo montado.
 
   python scripts/servo_test.py --config config.pi.yaml
 
 Comandos:
   b <ângulo>     move a base           (ex.: b 60)
   h <ângulo>     move a escotilha      (ex.: h 90)
-  d <classe>     ciclo completo de descarte (ex.: d papel)
+  d <classe>     ciclo completo de descarte (ex.: d plastico)
   ciclo <n>      repete n descartes por todas as classes (ensaio repetitivo)
   q              sai
 Anote os ângulos que alinham cada compartimento e coloque em actuators.bin_angles.
