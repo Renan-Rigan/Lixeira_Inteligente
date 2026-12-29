@@ -23,6 +23,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .dataset import read_image
+
 OK, AVISO, ERRO = "ok", "aviso", "erro"
 
 
@@ -121,7 +123,7 @@ def check_array(img: np.ndarray, p: QualityParams, path: Path | str = "") -> Qua
 
 
 def check_image(path: Path | str, p: QualityParams) -> QualityResult:
-    img = cv2.imread(str(path))
+    img = read_image(path)
     if img is None:
         r = QualityResult(Path(path))
         r.add(ERRO, "não abre (arquivo corrompido ou formato não suportado)")
@@ -150,7 +152,7 @@ def find_duplicates(items: list[tuple[Path, str]],
     bits de distância, de 64). Cada grupo: [(caminho, classe), ...]."""
     keep, hashes = [], []
     for path, label in items:
-        img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        img = read_image(path, cv2.IMREAD_GRAYSCALE)
         if img is None:
             continue
         h = dhash(img)
