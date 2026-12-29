@@ -35,6 +35,18 @@ class Item:
     train_only: bool
 
 
+def read_image(path: Path | str, flags: int | None = None):
+    """cv2.imread que aceita acentos no caminho: no Windows o imread não abre
+    pastas como "Área de Trabalho". Devolve None se o arquivo não for imagem."""
+    import cv2
+    import numpy as np
+
+    data = np.fromfile(str(path), dtype=np.uint8)
+    if not data.size:
+        return None
+    return cv2.imdecode(data, cv2.IMREAD_COLOR if flags is None else flags)
+
+
 def group_of(path: Path, source_tag: str) -> str:
     stem = path.stem
     base = stem.split("__")[0] if "__" in stem else stem
@@ -85,18 +97,20 @@ def cap_per_class(items: list[Item], max_per_class: int, seed: int = 42) -> list
     """Limita cada classe a ~max_per_class imagens, sorteando OBJETOS inteiros.
 
     Útil quando várias pastas de um banco viram "resto" e ele fica muito maior
-    que metal e plastico: o modelo aprenderia a chutar "resto". Fotos suas
-    (não train_only) têm prioridade: só imagens de bancos públicos são cortadas."""
+    que metal e plastico: o modelo aprenderia a chutar "resto". Com fontes
+    train_only, as outras são fotos suas e têm prioridade: só o banco é cortado.
+    Sem nenhuma train_only (treino só com bancos), o limite vale para tudo."""
     if not max_per_class:
         return items
+    has_public = any(it.train_only for it in items)
     rng = random.Random(seed)
     by_label: dict[str, list[Item]] = defaultdict(list)
     for it in items:
         by_label[it.label].append(it)
     out: list[Item] = []
     for label in sorted(by_label):
-        own = [it for it in by_label[label] if not it.train_only]
-        pub = [it for it in by_label[label] if it.train_only]
+        own = [it for it in by_label[label] if has_public and not it.train_only]
+        pub = [it for it in by_label[label] if it.train_only or not has_public]
         out += own
         room = max_per_class - len(own)
         if room <= 0 or not pub:
@@ -145,11 +159,12 @@ def _copy(src: Path, dst: Path, max_side: int) -> None:
     if max_side:
         import cv2
 
-        img = cv2.imread(str(src))
+        img = read_image(src)
         if img is not None and max(img.shape[:2]) > max_side:
             f = max_side / max(img.shape[:2])
             img = cv2.resize(img, None, fx=f, fy=f, interpolation=cv2.INTER_AREA)
-            cv2.imwrite(str(dst.with_suffix(".jpg")), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+            jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 95])[1]
+            jpg.tofile(str(dst.with_suffix(".jpg")))
             return
     shutil.copy2(src, dst)
 

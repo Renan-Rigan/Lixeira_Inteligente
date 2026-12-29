@@ -332,6 +332,15 @@ class TestDataset(unittest.TestCase):
             self.assertEqual(len(capped), 10)
             self.assertEqual(sum(not it.train_only for it in capped), 3)
 
+    def test_cap_per_class_limits_when_only_banks(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i in range(50):
+                p = Path(d) / "resto" / f"img{i}.jpg"
+                p.parent.mkdir(exist_ok=True)
+                cv2.imwrite(str(p), empty())
+            items = scan_source(Path(d), None, False, "s0")   # banco em --source
+            self.assertEqual(len(cap_per_class(items, 10)), 10)
+
     def test_materialize_max_side(self):
         with tempfile.TemporaryDirectory() as d:
             src = Path(d) / "src" / "metal"

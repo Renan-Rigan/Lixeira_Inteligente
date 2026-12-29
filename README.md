@@ -56,7 +56,7 @@ câmera ──► OpenCV: tem objeto parado? ──► YOLO-cls (CNN): qual mate
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m unittest discover tests -v          # 37 testes, sem câmera/modelo/servo
+python -m unittest discover tests -v          # 38 testes, sem câmera/modelo/servo
 python run.py --fake-model --show             # webcam + classificador falso + servos simulados
 ```
 
@@ -159,12 +159,15 @@ projeto. Pastas que já se chamam `metal` (ou `Metal`) não precisam de `--map`;
 ```bash
 python scripts/prepare_dataset.py \
     --source data/bancos/drinking_waste --source data/bancos/realwaste \
-    --map PET=plastico --map AluCans=metal --map HDPEM= --map Plastic= \
-    --map "*=resto" --max-per-class 1500 --max-side 640 --check-quality
+    --map PET=plastico --map AluCan=metal --map AluCans=metal --map HDPEM= --map Plastic= \
+    --map "*=resto" --max-per-class 1500 --max-side 640 --check-quality --zip
 ```
 
 - `--max-per-class` evita que `resto` (que junta várias pastas) fique muito
-  maior que as outras classes. Fotos suas nunca são cortadas, só as do banco.
+  maior que as outras classes. Com `--train-only`, só o banco é cortado, nunca
+  as suas fotos; só com `--source`, o limite vale para tudo.
+- `--zip` gera também `data/dataset.zip`, bem menor que os bancos originais,
+  para enviar ao Google Drive e treinar no Colab.
 - `--check-quality` deixa de fora as imagens com erro no `check_images.py`.
 - Com só bancos em `--source`, eles são divididos em treino/val/teste. A
   acurácia nesse teste sai **otimista** (mesma fonte, mesma luz). Quando tiver
@@ -187,17 +190,19 @@ Aperte `s` para salvar o quadro em `data/live/<classe prevista>/`: revise
 
 ### Treino no Google Colab
 
-O notebook [`notebooks/treino_colab.ipynb`](notebooks/treino_colab.ipynb) faz os
-passos 2 a 4 numa GPU grátis e já exporta para o Pi 3:
+O notebook [`notebooks/treino_colab.ipynb`](notebooks/treino_colab.ipynb) treina,
+avalia e exporta para o Pi 3 numa GPU grátis. O dataset é montado no PC (passo 3)
+e vai pelo Google Drive: o arquivo fica pequeno e não se perde se a sessão do
+Colab cair.
 
-1. No PC, compacte a pasta `data/bancos/` em `bancos.zip` (uma subpasta por banco).
-2. Abra o notebook no Colab (*Arquivo → Abrir notebook → GitHub*, ou envie o
-   arquivo) e escolha *Ambiente de execução → Alterar o tipo → GPU*.
-3. Rode as células em ordem. Ajuste os `--map` da célula do dataset se os
-   nomes das pastas do seu banco forem outros.
-4. No fim ele baixa `modelo_lixeira.zip`, com `models/best.pt` (para o PC e o
-   `live.py`), `models/best_ncnn_model/` (para o Pi 3) e o relatório de avaliação
-   em `reports/`. Descompacte na raiz do repositório.
+1. No PC, monte o dataset com `--zip` (passo 3). Isso só precisa de
+   `pip install opencv-python numpy pyyaml`, sem PyTorch.
+2. Envie `data/dataset.zip` para a raiz do **Meu Drive** em drive.google.com.
+3. Abra o notebook no Colab, escolha *Ambiente de execução → Alterar o tipo →
+   GPU* e rode as células em ordem, autorizando o acesso ao Drive.
+4. No fim, `modelo_lixeira.zip` fica salvo no Meu Drive, com `models/best.pt`
+   (para o PC e o `live.py`), `models/best_ncnn_model/` (para o Pi 3) e o
+   relatório em `reports/`. Descompacte na raiz do repositório.
 
 ## Por que uma rede neural convolucional (CNN)
 

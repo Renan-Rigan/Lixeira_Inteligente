@@ -17,7 +17,7 @@ Exemplos:
   # treino/val/teste. A acurácia sai otimista — confirme com o celular (live.py).
   python scripts/prepare_dataset.py \\
       --source data/bancos/drinking_waste --source data/bancos/realwaste \\
-      --map PET=plastico --map AluCans=metal --map HDPEM= --map Plastic= \\
+      --map PET=plastico --map AluCan=metal --map AluCans=metal --map HDPEM= --map Plastic= \\
       --map "*=resto" --max-per-class 1500 --max-side 640 --check-quality
 
   # banco no treino + fotos suas para val/teste (o recomendado)
@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from collections import Counter
 from pathlib import Path
@@ -50,10 +51,11 @@ def main(argv=None):
     ap.add_argument("--source", action="append", default=[], help="pasta com uma subpasta por classe (vai para treino/val/teste)")
     ap.add_argument("--train-only", action="append", default=[], help="pasta que entra só no treino (banco público)")
     ap.add_argument("--map", action="append", default=[], help="nome_da_pasta=classe (\"*=resto\" para o que sobrar)")
-    ap.add_argument("--max-per-class", type=int, default=0, help="limita imagens de banco por classe (equilibra o 'resto')")
+    ap.add_argument("--max-per-class", type=int, default=0, help="limita imagens por classe (com --train-only, só as do banco)")
     ap.add_argument("--max-side", type=int, default=0, help="reduz imagens maiores que isso (ex.: 640)")
     ap.add_argument("--check-quality", action="store_true", help="deixa de fora imagens reprovadas no check_images")
     ap.add_argument("--out", default="data/dataset")
+    ap.add_argument("--zip", action="store_true", help="gera também <out>.zip, para o Google Drive/Colab")
     ap.add_argument("--val", type=float, default=0.15)
     ap.add_argument("--test", type=float, default=0.15)
     ap.add_argument("--seed", type=int, default=42)
@@ -108,6 +110,10 @@ def main(argv=None):
     if args.train_only and not args.source:
         print("AVISO: sem --source, val/teste ficam vazios. Para treinar só com o banco, use-o em --source.")
     print(f"Dataset pronto em {args.out}")
+    if args.zip:
+        out = Path(args.out).resolve()
+        z = Path(shutil.make_archive(str(out), "zip", out.parent, out.name))
+        print(f"Zip pronto: {z} ({z.stat().st_size / 1e6:.0f} MB)")
 
 
 if __name__ == "__main__":
